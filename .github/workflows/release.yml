@@ -1,0 +1,37 @@
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build
+        run: |
+          cmake -B build
+          cmake --build build --config Release --parallel
+
+      - name: Pack
+        run: |
+          $out = "build/VoxShift_artefacts/Release"
+          Compress-Archive "$out/Standalone/VoxShift.exe" VoxShift-Standalone-win64.zip
+          Compress-Archive "$out/VST3/VoxShift.vst3" VoxShift-VST3-win64.zip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VoxShift-win64
+          path: "*.zip"
+
+      - name: Release
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create $env:GITHUB_REF_NAME VoxShift-Standalone-win64.zip VoxShift-VST3-win64.zip --title "VoxShift $env:GITHUB_REF_NAME" --generate-notes
