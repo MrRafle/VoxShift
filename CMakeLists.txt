@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(VoxShift VERSION 1.0.0)
+project(VoxShift VERSION 1.1.0)
 
 # Статическая MSVC runtime: .exe и плагин запускаются без VC++ Redistributable.
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
@@ -18,7 +18,7 @@ else()
 endif()
 
 juce_add_plugin(VoxShift
-    COMPANY_NAME "VoxShift"
+    COMPANY_NAME "GNV.REC"
     PLUGIN_MANUFACTURER_CODE VxSh
     PLUGIN_CODE Vxs1
     FORMATS VST3 Standalone

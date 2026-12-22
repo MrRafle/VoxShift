@@ -57,4 +57,13 @@ private:
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(
         VoxShiftAudioProcessorEditor)
+	
+	// WAV playback controls.
+	juce::TextButton loadFileButton { "Load WAV" };
+	juce::TextButton playButton { "Play" };
+	juce::TextButton stopButton { "Stop" };
+
+	std::unique_ptr<juce::FileChooser> fileChooser;
+
+	void chooseAudioFile();
 };

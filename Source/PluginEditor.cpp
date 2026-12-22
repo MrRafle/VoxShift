@@ -24,6 +24,35 @@ VoxShiftAudioProcessorEditor::VoxShiftAudioProcessorEditor(
     setupSlider(formantShiftSlider, formantShiftLabel, "Formant Shift");
     addAndMakeVisible(preserveButton);
 
+	// Управление WAV доступно только в standalone.
+	const bool standalone = audioProcessor.isStandaloneMode();
+
+	addAndMakeVisible(loadFileButton);
+	addAndMakeVisible(playButton);
+	addAndMakeVisible(stopButton);
+
+	loadFileButton.setVisible(standalone);
+	playButton.setVisible(standalone);
+	stopButton.setVisible(standalone);
+
+	playButton.setEnabled(false);
+	stopButton.setEnabled(false);
+
+	loadFileButton.onClick = [this]
+	{
+		chooseAudioFile();
+	};
+
+	playButton.onClick = [this]
+	{
+		audioProcessor.startFilePlayback();
+	};
+
+	stopButton.onClick = [this]
+	{
+		audioProcessor.stopFilePlayback();
+	};
+
     auto& state = audioProcessor.parameters;
 
     pitchAttachment = std::make_unique<SliderAttachment>(
@@ -381,6 +410,10 @@ void VoxShiftAudioProcessorEditor::paint(juce::Graphics& g)
 
 void VoxShiftAudioProcessorEditor::resized()
 {
+	loadFileButton.setBounds(50, 65, 200, 22);
+	playButton.setBounds(260, 65, 90, 22);
+	stopButton.setBounds(360, 65, 90, 22);
+	
     pitchShiftLabel.setBounds(50, 395, 110, 25);
     pitchShiftSlider.setBounds(160, 395, 290, 25);
 
@@ -399,4 +432,38 @@ void VoxShiftAudioProcessorEditor::resized()
         for (int row = 0; row < 3; ++row)
             zoneKnobs[zone * 3 + row].setBounds(x, 515 + row * 78, 100, 75);
     }
+}
+
+void VoxShiftAudioProcessorEditor::chooseAudioFile()
+{
+    fileChooser = std::make_unique<juce::FileChooser>(
+        "Select WAV file",
+        juce::File{},
+        "*.wav");
+
+    fileChooser->launchAsync(
+        juce::FileBrowserComponent::openMode
+            | juce::FileBrowserComponent::canSelectFiles,
+
+        [this](const juce::FileChooser& chooser)
+        {
+            const juce::File file = chooser.getResult();
+
+            if (!file.existsAsFile())
+                return;
+
+            if (audioProcessor.loadAudioFile(file))
+            {
+                loadFileButton.setButtonText(file.getFileName());
+                playButton.setEnabled(true);
+                stopButton.setEnabled(true);
+            }
+            else
+            {
+                juce::AlertWindow::showMessageBoxAsync(
+                    juce::MessageBoxIconType::WarningIcon,
+                    "VoxShift",
+                    "Could not load the selected audio file.");
+            }
+        });
 }

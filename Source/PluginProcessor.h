@@ -11,7 +11,7 @@ class VoxShiftAudioProcessor : public juce::AudioProcessor
 {
 public:
     VoxShiftAudioProcessor();
-    ~VoxShiftAudioProcessor() override = default;
+    ~VoxShiftAudioProcessor() override;
 
     void prepareToPlay(double sampleRate, int samplesPerBlock) override;
     void releaseResources() override;
@@ -78,6 +78,25 @@ public:
 	// Где на графике сейчас находится центр зоны.
 	float getZoneFrequency(int zone) const;
 
+	// Загрузка и управление воспроизведением аудиофайла.
+	bool loadAudioFile(const juce::File& file);
+	void startFilePlayback();
+	void stopFilePlayback();
+
+	bool isAudioFileLoaded() const noexcept
+	{
+		return fileLoaded.load(std::memory_order_relaxed);
+	}
+
+	bool isStandaloneMode() const noexcept
+	{
+	#if JucePlugin_Build_Standalone
+		return true;
+	#else
+		return false;
+	#endif
+	}
+
 private:
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(VoxShiftAudioProcessor)
 
@@ -102,4 +121,12 @@ private:
     FFTAnalyzer fftAnalyzer;
     FormantShifter formantShifter;
 	PitchShifter pitchShifter;
+	
+	// WAV playback для standalone.
+	juce::AudioFormatManager formatManager;
+	juce::TimeSliceThread readAheadThread { "VoxShift WAV Read-Ahead" };
+	juce::AudioTransportSource transportSource;
+	std::unique_ptr<juce::AudioFormatReaderSource> readerSource;
+
+	std::atomic<bool> fileLoaded { false };
 };

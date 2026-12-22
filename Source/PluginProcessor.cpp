@@ -20,6 +20,9 @@ VoxShiftAudioProcessor::VoxShiftAudioProcessor()
         shiftValues[zone] = parameters.getRawParameterValue("f" + n);
         gainValues[zone] = parameters.getRawParameterValue("g" + n);
     }
+	
+	formatManager.registerBasicFormats();
+	readAheadThread.startThread();
 }
 
 juce::AudioProcessorValueTreeState::ParameterLayout
@@ -62,6 +65,18 @@ VoxShiftAudioProcessor::createParameterLayout()
     }
 
     return layout;
+}
+
+VoxShiftAudioProcessor::~VoxShiftAudioProcessor()
+{
+    fileLoaded.store(false, std::memory_order_relaxed);
+
+    transportSource.stop();
+    transportSource.setSource(nullptr);
+
+    readerSource.reset();
+
+    readAheadThread.stopThread(1000);
 }
 
 FormantWarp::Zones VoxShiftAudioProcessor::getZones() const
@@ -144,10 +159,13 @@ void VoxShiftAudioProcessor::prepareToPlay(
 	setLatencySamples(
 		PitchShifter::latencySamples
 		+ FormantShifter::fftSize - 1);
+	
+	transportSource.prepareToPlay(samplesPerBlock, sampleRate);
 }
 
 void VoxShiftAudioProcessor::releaseResources()
 {
+	transportSource.releaseResources();
 }
 
 void VoxShiftAudioProcessor::processBlock(
@@ -155,6 +173,19 @@ void VoxShiftAudioProcessor::processBlock(
     juce::MidiBuffer& midiMessages)
 {
     juce::ScopedNoDenormals noDenormals;
+
+	// В standalone используем загруженный файл вместо входного сигнала.
+	if (isStandaloneMode() && isAudioFileLoaded())
+	{
+		buffer.clear();
+
+		juce::AudioSourceChannelInfo info(
+			&buffer,
+			0,
+			buffer.getNumSamples());
+
+		transportSource.getNextAudioBlock(info);
+	}
 
     float peak = 0.0f;
 
@@ -232,4 +263,61 @@ void VoxShiftAudioProcessor::setStateInformation(
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter()
 {
     return new VoxShiftAudioProcessor();
+}
+
+bool VoxShiftAudioProcessor::loadAudioFile(const juce::File& file)
+{
+    if (!isStandaloneMode() || !file.existsAsFile())
+        return false;
+
+    std::unique_ptr<juce::AudioFormatReader> reader(
+        formatManager.createReaderFor(file));
+
+    if (reader == nullptr)
+        return false;
+
+    fileLoaded.store(false, std::memory_order_relaxed);
+
+    transportSource.stop();
+    transportSource.setSource(nullptr);
+
+    readerSource.reset();
+
+    const double sourceSampleRate = reader->sampleRate;
+
+    readerSource = std::make_unique<juce::AudioFormatReaderSource>(
+        reader.release(), true);
+
+    transportSource.setSource(
+        readerSource.get(),
+        32768,
+        &readAheadThread,
+        sourceSampleRate,
+        2);
+
+    transportSource.setPosition(0.0);
+
+    fileLoaded.store(true, std::memory_order_relaxed);
+
+    return true;
+}
+
+void VoxShiftAudioProcessor::startFilePlayback()
+{
+    if (!isAudioFileLoaded())
+        return;
+
+    if (transportSource.getCurrentPosition()
+        >= transportSource.getLengthInSeconds())
+    {
+        transportSource.setPosition(0.0);
+    }
+
+    transportSource.start();
+}
+
+void VoxShiftAudioProcessor::stopFilePlayback()
+{
+    transportSource.stop();
+    transportSource.setPosition(0.0);
 }
